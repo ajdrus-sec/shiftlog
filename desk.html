@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiftlog · Packing hall</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f4f3;color:#193336;font:15px/1.5 system-ui,sans-serif}
+header{background:#102e32;color:white}
+nav,main{max-width:1160px;margin:auto;padding:0 28px}
+nav,.bar,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:70px}nav b{font-size:21px;letter-spacing:-.7px}nav b:before{content:"";display:inline-block;width:5px;height:17px;background:#74e9c2;box-shadow:8px -5px #74e9c2,16px 0 #74e9c2;margin-right:28px;transform:skew(-12deg)}
+nav span{color:#c4dbda;font-size:13px}
+h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:22px}h3{font-size:15px;margin:20px 0 10px}
+.bar{margin:26px 0 22px}.muted,small{color:#536b6d;font-size:13px}
+button,select,textarea,input{font:inherit;color:inherit;background:white;border:1px solid #c5d2d0;border-radius:7px;padding:9px 13px}
+button,select{cursor:pointer}button{font-weight:600}button:hover{background:#e5efeb}
+.primary{background:#11665a;color:white;border:0}.primary:hover{background:#10493f}
+.grid{display:grid;grid-template-columns:37% 1fr;gap:20px;align-items:start}
+section{background:white;border:1px solid #d5dfdc;border-radius:12px;overflow:hidden}
+article{padding:22px 26px}.filters{display:flex;gap:8px;padding:15px}input{width:100%;min-width:0}
+.ticket{display:block;width:100%;border:0;border-top:1px solid #e1e8e6;border-radius:0;text-align:left;padding:16px 18px;font-size:16px}
+.ticket[aria-pressed=true]{background:#e6f4ee;box-shadow:inset 4px 0 #16826b}
+.ticket small{display:block;font-weight:400;margin:6px 0 0 42px}.state{font-size:12px;font-weight:500;color:#456367}
+.tag{display:inline-block;padding:3px 8px;font:bold 12px/1.5 monospace;border-radius:5px;margin-right:10px}
+.P1{background:#ffe5df;color:#a4361d}.P2{background:#fff0cd;color:#845400}.P3{background:#e9eeee;color:#4b6061}
+.summary{background:#f3f6f5;padding:13px 15px;border-radius:7px;margin-top:16px;font-size:14px}
+.event{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:9px 0;border-bottom:1px solid #edf0ef;font-size:14px}
+time{font:13px/1.7 monospace;color:#4b6868}.event b{font-weight:600}.event span{display:block;color:#546a6b}
+.note{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid #88b9af;padding-left:12px;margin:12px 0}
+textarea{width:100%;resize:vertical;min-height:78px;margin:7px 0 10px}
+label{font-weight:600}form{margin-top:22px}#error{color:#a63617;margin:12px 0}
+footer{padding:20px 0 40px;font-size:13px;color:#516667}
+@media(max-width:780px){.grid{grid-template-columns:1fr}nav,main{padding:0 14px}.bar{flex-wrap:wrap}article{padding:17px}nav span{font-size:11px}.ticket{padding:11px 14px}h1{font-size:25px}}
+</style>
+<header><nav><b>Shiftlog</b><span>Packing hall &nbsp; / &nbsp; Offline replay</span></nav></header>
+<main>
+<div class="bar"><div><h1>Incident desk</h1><p id="count" class="muted"></p></div><button id="export">Download handover ↓</button></div>
+<div class="grid">
+<section><div class="filters"><input type="search" id="search" aria-label="Station or ticket" placeholder="Station or ticket">
+<select id="filter" aria-label="Case status"><option>All cases</option><option>Open</option><option>Resolved</option></select></div>
+<div id="tickets"></div></section>
+<section><article id="detail"></article></section>
+</div>
+<p role="alert" id="error"></p>
+<footer>Simulated events · Times in UTC · Notes stay in the local database</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const clock = seconds => new Date(seconds*1000).toISOString().slice(11,19);
+const stamp = seconds => new Date(seconds*1000).toISOString().slice(0,19).replace('T',' ');
+const labels = {lockout:'Account locked',bad_password:'Bad password',offline:'Service down',online:'Service restored'};
+const actions = {New:'Start investigation',Investigating:'Resolve case',Resolved:'Reopen case'};
+let data = {cases:[]}, selected;
+const drafts = new Map();
+function add(parent,tag,text,cls=''){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  parent.append(el);
+  return el;
+}
+function draw(){
+  const open=data.cases.filter(c=>c.state!=='Resolved');
+  $('count').textContent=stamp(data.asOf)+' UTC · '+open.length+' open · '+(data.cases.length-open.length)+' resolved';
+  const filter=$('filter').value;
+  const query=$('search').value.toLowerCase().trim();
+  const rows=data.cases.filter(c=>(filter==='All cases'||(filter==='Resolved')===(c.state==='Resolved'))
+    && (c.station+' #'+c.id).toLowerCase().includes(query));
+  const active=rows.find(c=>c.id===selected)||rows[0];
+  const list=$('tickets'), detail=$('detail');
+  list.replaceChildren();
+  detail.replaceChildren();
+  if(!active){add(detail,'p','No cases match these filters.');return}
+  selected=active.id;
+  for(const c of rows){
+    const button=add(list,'button','','ticket');
+    button.setAttribute('aria-pressed',c===active);
+    const line=add(button,'span','','line');
+    const title=add(line,'span','');
+    add(title,'span',c.priority,'tag '+c.priority);
+    title.append(c.station);
+    add(line,'span',c.state,'state');
+    add(button,'small','#'+c.id+' · '+clock(c.start)+' · '+(c.end===null?'No recovery logged':'Restored '+clock(c.end)));
+    button.onclick=()=>{selected=c.id;draw()};
+  }
+  show(active,detail);
+}
+function show(c,root){
+  const line=add(root,'div','','line');
+  add(line,'h2',c.station+' · #'+c.id);
+  add(line,'span',c.state,'state');
+  const summary=add(root,'div','','summary');
+  add(summary,'span',c.priority,'tag '+c.priority);
+  summary.append(c.reason);
+  add(root,'h3','Evidence · UTC');
+  for(const event of c.events){
+    const row=add(root,'div','','event');
+    const sameDay=stamp(event.time).slice(0,10)===stamp(data.asOf).slice(0,10);
+    add(row,'time',sameDay?clock(event.time):stamp(event.time));
+    const desc=add(row,'div','');
+    add(desc,'b',labels[event.kind]);
+    add(desc,'span',event.detail+' · event '+event.id);
+  }
+  if(c.history.length) add(root,'h3','Case history');
+  for(const entry of c.history){
+    const row=add(root,'div','','note');
+    add(row,'small',entry.at+' UTC · '+entry.state);
+    add(row,'p',entry.note);
+  }
+  const form=add(root,'form','');
+  add(form,'label','Shift note').htmlFor='note';
+  const note=add(form,'textarea','');
+  note.id='note';note.maxLength=500;note.required=true;
+  note.placeholder='What did you check? What should the next shift verify?';
+  note.value=drafts.get(c.id)||'';
+  note.oninput=()=>drafts.set(c.id,note.value);
+  const bar=add(form,'div','','line');
+  add(bar,'small','Saved with the status change');
+  const submit=add(bar,'button',actions[c.state],'primary');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!note.value.trim()){note.focus();return}
+    submit.disabled=true;
+    try{
+      await request({method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:c.id,revision:c.history.length,note:note.value})});
+      drafts.delete(c.id);
+      draw();
+    }catch(err){$('error').textContent=err.message;submit.disabled=false}
+  };
+}
+async function request(options){
+  const response=await fetch('/cases',options);
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Could not load cases');
+  data=result;
+  $('error').textContent='';
+}
+$('search').oninput=draw;
+$('filter').onchange=draw;
+$('export').onclick=async()=>{
+  try{
+    await request();
+    draw();
+    const lines=['SHIFT HANDOVER · '+stamp(data.asOf)+' UTC',''];
+    for(const c of data.cases.filter(c=>c.state!=='Resolved')){
+      lines.push(c.priority+' #'+c.id+' '+c.station+' · '+c.state,stamp(c.start)+' UTC · '+c.reason);
+      for(const entry of c.history)lines.push(entry.at+' UTC · '+entry.state+' · '+entry.note);
+      lines.push('');
+    }
+    if(lines.length===2)lines.push('No open cases.');
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));
+    a.download='handover.txt';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }catch(err){$('error').textContent=err.message}
+};
+request().then(draw).catch(err=>$('error').textContent=err.message);
+</script>
+</html>
