@@ -1,0 +1,13 @@
+id,time,station,kind,detail
+101,2026-04-14T05:42:00Z,PACK-02,offline,Print queue unavailable
+102,2026-04-14T05:44:00Z,PACK-02,online,Test label printed
+103,2026-04-14T05:59:00Z,PACK-04,bad_password,4776 · label service
+104,2026-04-14T06:00:00Z,PACK-04,bad_password,4776 · label service
+105,2026-04-14T06:01:00Z,PACK-04,lockout,4740 · label service
+106,2026-04-14T06:01:20Z,PACK-04,offline,Label application stopped responding
+107,2026-04-14T06:02:20Z,PACK-04,offline,Second check failed
+108,2026-04-14T06:03:00Z,DESK-01,lockout,4740 · shift desk
+109,2026-04-14T06:05:00Z,PACK-03,offline,No heartbeat from print spooler
+110,2026-04-14T06:06:00Z,PACK-03,online,Heartbeat restored
+111,2026-04-14T06:08:00Z,PACK-03,offline,Heartbeat missed again
+112,2026-04-14T06:09:00Z,PACK-02,offline,No response from label client
